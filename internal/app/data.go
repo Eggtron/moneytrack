@@ -57,11 +57,14 @@ type Contract struct {
 	NoticeUnit     string `json:"notice_unit"`
 	EndDate        string `json:"end_date"`
 
+	Parts []Part `json:"parts"`
+
 	bookedUntil string
-	// Computed on read.
-	CancelBy string `json:"cancel_by"`
-	LastDay  string `json:"last_day"`
-	NextDue  string `json:"next_due"`
+	// Computed on read. Amount and Parts above are the price valid today.
+	Prices   []Price `json:"prices"` // oldest first; the original price has no valid_from
+	CancelBy string  `json:"cancel_by"`
+	LastDay  string  `json:"last_day"`
+	NextDue  string  `json:"next_due"`
 }
 
 type Todo struct {
@@ -392,7 +395,8 @@ func (s *Server) handleCopyIncome(_ http.ResponseWriter, r *http.Request) (any, 
 // ---- contracts ----
 
 const contractCols = `id, kind, name, provider, customer_no, url, note, amount, interval_months, due_date, category_id, user_id,
-	private, auto_book, booked_until, start_date, term_months, renewal_months, notice_value, notice_unit, end_date`
+	private, auto_book, booked_until, start_date, term_months, renewal_months, notice_value, notice_unit, end_date, parts,
+	(SELECT json_group_array(json_object('valid_from', valid_from, 'amount', amount, 'parts', json(parts))) FROM contract_prices WHERE contract_id=contracts.id)`
 
 func queryContracts(ctx context.Context, q querier, where string, args ...any) ([]*Contract, error) {
 	rows, err := q.QueryContext(ctx, "SELECT "+contractCols+" FROM contracts WHERE "+where+" ORDER BY name COLLATE NOCASE", args...)
@@ -404,8 +408,12 @@ func queryContracts(ctx context.Context, q querier, where string, args ...any) (
 	now := today()
 	for rows.Next() {
 		c := &Contract{}
+		var parts, changes string
 		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.Provider, &c.CustomerNo, &c.URL, &c.Note, &c.Amount, &c.IntervalMonths, &c.DueDate, &c.CategoryID, &c.UserID,
-			&c.Private, &c.AutoBook, &c.bookedUntil, &c.StartDate, &c.TermMonths, &c.RenewalMonths, &c.NoticeValue, &c.NoticeUnit, &c.EndDate); err != nil {
+			&c.Private, &c.AutoBook, &c.bookedUntil, &c.StartDate, &c.TermMonths, &c.RenewalMonths, &c.NoticeValue, &c.NoticeUnit, &c.EndDate, &parts, &changes); err != nil {
+			return nil, err
+		}
+		if err := c.loadPrices(parts, changes, now); err != nil {
 			return nil, err
 		}
 		if deadline, last, ok := c.cancelBy(now); ok {
@@ -426,8 +434,8 @@ func queryContracts(ctx context.Context, q querier, where string, args ...any) (
 }
 
 func (c *Contract) entry(d time.Time) Entry {
-	id := c.ID
-	return Entry{Kind: c.Kind, Date: d.Format(dayFmt), Amount: c.Amount, Title: c.Name, CategoryID: c.CategoryID, UserID: c.UserID, Private: c.Private, ContractID: &id}
+	id, date := c.ID, d.Format(dayFmt)
+	return Entry{Kind: c.Kind, Date: date, Amount: c.priceAt(date).Amount, Title: c.Name, CategoryID: c.CategoryID, UserID: c.UserID, Private: c.Private, ContractID: &id}
 }
 
 // bookContracts writes all contract payments up to the end of this month.
@@ -483,8 +491,8 @@ func (c *Contract) validate() error {
 		}
 		c.URL = "https://" + c.URL
 	}
-	if c.Amount <= 0 || c.Amount > maxAmount {
-		return bad("Bitte einen Betrag größer als 0 eingeben")
+	if err := cleanPrice(&c.Amount, &c.Parts); err != nil {
+		return err
 	}
 	if c.IntervalMonths < 1 || c.IntervalMonths > 60 {
 		return bad("Ungültiger Zahlungsrhythmus")
@@ -547,9 +555,18 @@ func (s *Server) handleSaveContract(w http.ResponseWriter, r *http.Request) (any
 				booked = max(booked, lastMonth)
 			}
 			c.ID = id
-			if _, err = tx.ExecContext(ctx, `UPDATE contracts SET kind=?, name=?, provider=?, customer_no=?, url=?, note=?, amount=?, interval_months=?, due_date=?, category_id=?,
+			// The amount corrects the price valid today, wherever that is stored.
+			if from := old[0].priceAt(today().Format(dayFmt)).ValidFrom; from != "" {
+				_, err = tx.ExecContext(ctx, "UPDATE contract_prices SET amount=?, parts=? WHERE contract_id=? AND valid_from=?", c.Amount, partsJSON(c.Parts), id, from)
+			} else {
+				_, err = tx.ExecContext(ctx, "UPDATE contracts SET amount=?, parts=? WHERE id=?", c.Amount, partsJSON(c.Parts), id)
+			}
+			if err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE contracts SET kind=?, name=?, provider=?, customer_no=?, url=?, note=?, interval_months=?, due_date=?, category_id=?,
 				user_id=?, private=?, auto_book=?, booked_until=?, start_date=?, term_months=?, renewal_months=?, notice_value=?, notice_unit=? WHERE id=?`,
-				c.Kind, c.Name, c.Provider, c.CustomerNo, c.URL, c.Note, c.Amount, c.IntervalMonths, c.DueDate, c.CategoryID,
+				c.Kind, c.Name, c.Provider, c.CustomerNo, c.URL, c.Note, c.IntervalMonths, c.DueDate, c.CategoryID,
 				c.UserID, c.Private, c.AutoBook, booked, c.StartDate, c.TermMonths, c.RenewalMonths, c.NoticeValue, c.NoticeUnit, id); err != nil {
 				return err
 			}
@@ -573,9 +590,9 @@ func (s *Server) handleSaveContract(w http.ResponseWriter, r *http.Request) (any
 			booked = max(booked, monthEnd(d).Format(dayFmt)) // that month is already paid
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO contracts(kind,name,provider,customer_no,url,note,amount,interval_months,due_date,category_id,user_id,private,auto_book,
-			booked_until,start_date,term_months,renewal_months,notice_value,notice_unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			booked_until,start_date,term_months,renewal_months,notice_value,notice_unit,parts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			c.Kind, c.Name, c.Provider, c.CustomerNo, c.URL, c.Note, c.Amount, c.IntervalMonths, c.DueDate, c.CategoryID, c.UserID, c.Private, c.AutoBook,
-			booked, c.StartDate, c.TermMonths, c.RenewalMonths, c.NoticeValue, c.NoticeUnit)
+			booked, c.StartDate, c.TermMonths, c.RenewalMonths, c.NoticeValue, c.NoticeUnit, partsJSON(c.Parts))
 		if err != nil {
 			return err
 		}

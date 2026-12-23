@@ -8,7 +8,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 're
 import { ApiError, useAppState, useBootstrap, useTodos } from './api'
 import { AppContext, type App as AppValue, type OpenSheet } from './context'
 import { ContractDetail, ContractsPage } from './contracts'
-import { ContractForm, EndContractForm, EntryForm, TodoForm } from './forms'
+import { ContractForm, EndContractForm, EntryForm, PriceForm, TodoForm } from './forms'
 import { daysUntil, setCurrency } from './format'
 import { Login } from './login'
 import { MonthPage } from './month'
@@ -125,6 +125,7 @@ function PageWithSheets({ page, sheet: s, close }: { page: React.ReactNode; shee
       {s?.type === 'contract' && <ContractForm contract={s.contract} from={s.from} kind={s.kind} onClose={close} />}
       {s?.type === 'contract-detail' && <ContractDetail id={s.id} onClose={close} />}
       {s?.type === 'end-contract' && <EndContractForm contract={s.contract} onClose={close} />}
+      {s?.type === 'price' && <PriceForm contract={s.contract} price={s.price} onClose={close} />}
       {s?.type === 'todo' && <TodoForm key={s.todo?.id} todo={s.todo} contract={s.contract} onClose={close} />}
     </>
   )

@@ -30,6 +30,8 @@ export interface Entry {
   contract_id: number | null
   planned?: boolean
 }
+export interface Part { label: string; amount: number }
+export interface Price { valid_from: string; amount: number; parts: Part[] }
 export interface Contract {
   id: number
   kind: Kind
@@ -51,6 +53,10 @@ export interface Contract {
   notice_value: number
   notice_unit: 'day' | 'week' | 'month'
   end_date: string
+  /** Items that add up to `amount`; empty if the price is not split. */
+  parts: Part[]
+  /** Oldest first; the original price has no valid_from. `amount` is the one valid today. */
+  prices: Price[]
   cancel_by: string
   last_day: string
   next_due: string

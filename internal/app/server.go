@@ -159,6 +159,8 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /api/contracts", s.need("member", s.handleSaveContract))
 	m.HandleFunc("PUT /api/contracts/{id}", s.need("member", s.handleSaveContract))
 	m.HandleFunc("PUT /api/contracts/{id}/end", s.need("member", s.handleEndContract))
+	m.HandleFunc("POST /api/contracts/{id}/prices", s.need("member", s.handleSavePrice))
+	m.HandleFunc("DELETE /api/contracts/{id}/prices/{from}", s.need("member", s.handleDeletePrice))
 	m.HandleFunc("DELETE /api/contracts/{id}", s.need("member", s.handleDeleteContract))
 
 	m.HandleFunc("GET /api/todos", s.need("viewer", s.handleTodos))

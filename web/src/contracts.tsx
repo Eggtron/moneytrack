@@ -1,8 +1,8 @@
-import { Bell, CalendarX2, EllipsisVertical, ExternalLink, Lock, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Bell, CalendarX2, ChevronRight, TrendingUp, EllipsisVertical, ExternalLink, Lock, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, useAction, useContracts, useTodos, type Contract, type Todo } from './api'
 import { useApp } from './context'
-import { dayFull, dayShort, daysUntil, money, per, relativeDay } from './format'
+import { dayFull, dayShort, daysUntil, localToday, money, per, relativeDay } from './format'
 import { CategoryIcon } from './icons'
 import { Confirm, Empty, LoadError, Menu, Picker, Sheet, useReport } from './ui'
 
@@ -10,10 +10,15 @@ const monthly = (c: Contract) => c.amount / c.interval_months
 const ended = (c: Contract) => !!c.end_date && daysUntil(c.end_date) < 0
 const plannedCancel = (c: Contract, todos: Todo[]) => todos.find((t) => t.contract_id === c.id && !t.done)
 
+const upcoming = (c: Contract) => c.prices.find((p) => p.valid_from > localToday())
+const priceAt = (c: Contract, day: string) => c.prices.findLast((p) => p.valid_from <= day)!
+
 function status(c: Contract, todos: Todo[]): [string, 'warn' | 'muted' | ''] {
   if (c.end_date) return [`${ended(c) ? 'Beendet' : 'Gekündigt'} zum ${dayShort(c.end_date)}`, 'muted']
   const todo = plannedCancel(c, todos)
   if (todo) return [`Vorgemerkt: ${todo.title}${todo.due_date ? `, ${relativeDay(todo.due_date)}` : ''}`, 'warn']
+  const next = upcoming(c)
+  if (next && (!c.cancel_by || daysUntil(c.cancel_by) > 30)) return [`Ab ${dayShort(next.valid_from)}: ${money(next.amount)}`, '']
   if (c.cancel_by) return [`Kündbar bis ${dayShort(c.cancel_by)}`, daysUntil(c.cancel_by) <= 30 ? 'warn' : '']
   return ['', '']
 }
@@ -123,8 +128,13 @@ export function ContractDetail({ id, onClose }: { id: number; onClose: () => voi
   }
 
   const rows: [string, React.ReactNode][] = [
-    ['Betrag', `${money(c.amount)} ${per(c.interval_months)}`],
-    ['Nächste Zahlung', c.next_due && dayFull(c.next_due)],
+    ['Betrag', (
+      <>
+        {money(c.amount)} {per(c.interval_months)}
+        {c.parts.map((p, i) => <small key={i} className="part"><span>{p.label}</span><span className="num">{money(p.amount)}</span></small>)}
+      </>
+    )],
+    ['Nächste Zahlung', c.next_due && `${dayFull(c.next_due)}, ${money(priceAt(c, c.next_due).amount)}`],
     ['Kategorie', app.categories.find((x) => x.id === c.category_id)?.name],
     ['Anbieter', c.provider],
     ['Kundennummer', c.customer_no],
@@ -146,6 +156,7 @@ export function ContractDetail({ id, onClose }: { id: number; onClose: () => voi
           trigger={<EllipsisVertical size={20} />}
           items={[
             { label: 'Bearbeiten', icon: <Pencil size={18} />, run: () => app.open({ type: 'contract', contract: c }) },
+            { label: 'Preis ändert sich', icon: <TrendingUp size={18} />, run: () => app.open({ type: 'price', contract: c }) },
             c.end_date
               ? { label: 'Kündigung zurücknehmen', icon: <RotateCcw size={18} />, run: () => void report(end.mutateAsync(''), 'Vertrag läuft weiter') }
               : { label: 'Ist gekündigt', icon: <CalendarX2 size={18} />, run: () => app.open({ type: 'end-contract', contract: c }) },
@@ -169,6 +180,42 @@ export function ContractDetail({ id, onClose }: { id: number; onClose: () => voi
       <dl className="facts">
         {rows.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
+      {c.prices.length > 1 && <PriceHistory contract={c} />}
     </Sheet>
+  )
+}
+
+/** All prices, newest first. Changes can be opened; the original price cannot. */
+function PriceHistory({ contract: c }: { contract: Contract }) {
+  const app = useApp()
+  const now = priceAt(c, localToday())
+  return (
+    <section className="prices">
+      <h3>Preisverlauf</h3>
+      <ul>
+        {c.prices.map((p, i) => {
+          const diff = i ? p.amount - c.prices[i - 1].amount : 0
+          const body = (
+            <>
+              <span className="row-main">
+                <span className="row-title">{p.valid_from ? `Ab ${dayFull(p.valid_from)}` : 'Zu Beginn'}</span>
+                {p === now && <span className="row-sub">Aktueller Preis</span>}
+              </span>
+              <span className="num">
+                {money(p.amount)}
+                {!!diff && <small>{diff > 0 ? '+' : '−'}{money(Math.abs(diff))}</small>}
+              </span>
+            </>
+          )
+          return (
+            <li key={p.valid_from}>
+              {p.valid_from && app.canEdit
+                ? <button type="button" className="row" onClick={() => app.open({ type: 'price', contract: c, price: p })}>{body}<ChevronRight size={18} className="mark" /></button>
+                : <div className="row">{body}</div>}
+            </li>
+          )
+        }).reverse()}
+      </ul>
+    </section>
   )
 }

@@ -146,7 +146,7 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
 .filter-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 12px; padding: 0 12px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); font-size: 0.9375rem; font-weight: 570; }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); max-width: 46ch; margin: 0 auto; }
 .empty strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: 1.0625rem; }
-.link { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+.link { text-align: left; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
 
 /* ---- sankey ---- */
 .sankey { position: relative; margin-top: 10px; }
@@ -263,6 +263,20 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
 .icon-grid input { position: absolute; opacity: 0; }
 .icon-grid label:has(:checked) { background: var(--accent); color: var(--accent-ink); }
 .icon-grid label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.part { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 0.875rem; }
+.prices h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 650; }
+.prices li + li { border-top: 1px solid var(--line); }
+.prices .row { min-height: 52px; padding-inline: 0; }
+.parts { display: flex; flex-direction: column; gap: 8px; }
+.parts legend { padding: 0; margin-bottom: 6px; font-size: 0.9375rem; font-weight: 570; }
+.part-row { display: grid; grid-template-columns: 1fr minmax(96px, 34%) auto; gap: 8px; align-items: center; }
+.part-row input { width: 100%; min-width: 0; min-height: 48px; padding: 10px 13px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--surface); font-size: 1rem; }
+.part-row input.num { text-align: right; }
+.part-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.part-row input::placeholder { color: var(--muted); opacity: 0.8; }
+.parts-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 48px; }
+.parts-foot .link { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ---- settings and login ---- */
 .settings-body > * { margin-bottom: 16px; }

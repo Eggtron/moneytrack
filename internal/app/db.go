@@ -115,6 +115,17 @@ INSERT INTO categories (kind, name, icon) VALUES
 	('expense','Abos','tv'), ('expense','Kinder','baby'),
 	('expense','Gesundheit','heart'), ('expense','Kleidung','shirt'),
 	('expense','Restaurant','utensils'), ('expense','Sparen','piggy');
+`, `
+-- contracts.amount/parts hold the original price, contract_prices what changed
+-- later. parts optionally splits an amount: [{"label":"Kaltmiete","amount":90000}]
+ALTER TABLE contracts ADD COLUMN parts TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE contract_prices (
+	contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+	valid_from TEXT NOT NULL,
+	amount INTEGER NOT NULL CHECK (amount > 0),
+	parts TEXT NOT NULL DEFAULT '[]',
+	PRIMARY KEY (contract_id, valid_from)
+);
 `}
 
 func dsn(path string, pragmas ...string) string {

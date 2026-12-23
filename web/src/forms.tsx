@@ -1,8 +1,8 @@
-import { Copy, EllipsisVertical, FileText, Trash2 } from 'lucide-react'
+import { Copy, EllipsisVertical, FileText, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { api, useAction, useContracts, type Contract, type Entry, type Kind, type Todo } from './api'
+import { api, useAction, useContracts, type Contract, type Entry, type Kind, type Part, type Price, type Todo } from './api'
 import { useApp } from './context'
-import { addDays, centsToInput, currencySymbol, dayFull, intervals, localToday, parseMoney } from './format'
+import { addDays, centsToInput, currencySymbol, dayFull, intervals, localToday, money, parseMoney, per, shiftMonth } from './format'
 import { useViewedMonth } from './month'
 import { Field, Menu, Segmented, SelectField, Sheet, Switch, TextField, useReport, useToast } from './ui'
 
@@ -18,6 +18,115 @@ function MoneyField({ value, onChange, autoFocus }: { value: string; onChange: (
         </div>
       )}
     </Field>
+  )
+}
+
+/** What is typed into a price: one amount, or several named items. */
+interface PriceDraft { amount: string; parts: { label: string; amount: string }[] }
+
+const toDraft = (p?: { amount: number; parts?: Part[] }): PriceDraft => ({
+  amount: p ? centsToInput(p.amount) : '',
+  parts: (p?.parts ?? []).map((x) => ({ label: x.label, amount: centsToInput(x.amount) })),
+})
+const draftTotal = (d: PriceDraft) => d.parts.reduce((n, p) => n + (parseMoney(p.amount) ?? 0), 0)
+
+function readDraft(d: PriceDraft): { amount: number; parts: Part[] } | string {
+  if (!d.parts.length) {
+    const amount = parseMoney(d.amount)
+    return amount ? { amount, parts: [] } : 'Bitte einen Betrag eingeben, zum Beispiel 12,50'
+  }
+  const parts: Part[] = []
+  for (const p of d.parts) {
+    if (!p.label.trim() && !p.amount.trim()) continue // an empty line is no item
+    const amount = parseMoney(p.amount)
+    if (!p.label.trim()) return 'Bitte jeden Posten benennen, zum Beispiel Kaltmiete'
+    if (amount === null) return `Bitte einen Betrag für ${p.label.trim()} eingeben`
+    parts.push({ label: p.label.trim(), amount })
+  }
+  const amount = parts.reduce((n, p) => n + p.amount, 0)
+  return amount ? { amount, parts } : 'Bitte einen Betrag eingeben, zum Beispiel 12,50'
+}
+
+function PriceFields({ value: d, onChange, autoFocus }: { value: PriceDraft; onChange: (d: PriceDraft) => void; autoFocus?: boolean }) {
+  if (!d.parts.length) {
+    return (
+      <div>
+        <MoneyField value={d.amount} onChange={(amount) => onChange({ ...d, amount })} autoFocus={autoFocus} />
+        <button type="button" className="link small" onClick={() => onChange({ ...d, parts: [{ label: '', amount: d.amount }, { label: '', amount: '' }] })}>
+          In Posten aufteilen, zum Beispiel Kaltmiete und Nebenkosten
+        </button>
+      </div>
+    )
+  }
+  const set = (i: number, p: Partial<PriceDraft['parts'][number]>) => onChange({ ...d, parts: d.parts.map((x, j) => (j === i ? { ...x, ...p } : x)) })
+  const remove = (i: number) => {
+    const parts = d.parts.filter((_, j) => j !== i)
+    // A single item left is just a price again.
+    onChange(parts.length > 1 ? { ...d, parts } : { amount: parts[0]?.amount ?? '', parts: [] })
+  }
+  return (
+    <fieldset className="parts">
+      <legend>Posten</legend>
+      {d.parts.map((p, i) => (
+        <div className="part-row" key={i}>
+          <input aria-label={`Name von Posten ${i + 1}`} value={p.label} maxLength={100} placeholder={['Kaltmiete', 'Nebenkosten'][i] ?? 'Name'} onChange={(e) => set(i, { label: e.target.value })} />
+          <input aria-label={`Betrag von Posten ${i + 1}`} value={p.amount} inputMode="decimal" autoComplete="off" placeholder="0,00" className="num" onChange={(e) => set(i, { amount: e.target.value })} />
+          <button type="button" className="icon-btn" aria-label={`Posten ${i + 1} entfernen`} onClick={() => remove(i)}><X size={18} /></button>
+        </div>
+      ))}
+      <div className="parts-foot">
+        <button type="button" className="link" onClick={() => onChange({ ...d, parts: [...d.parts, { label: '', amount: '' }] })}><Plus size={15} /> Posten</button>
+        <span>Zusammen <strong className="num">{money(draftTotal(d))}</strong></span>
+      </div>
+    </fieldset>
+  )
+}
+
+/** Announces a new price from a certain day on, or edits such a change. */
+export function PriceForm({ contract, price, onClose }: { contract: Contract; price?: Price; onClose: () => void }) {
+  const app = useApp()
+  const toast = useToast()
+  const [from, setFrom] = useState(price?.valid_from ?? shiftMonth(localToday().slice(0, 7), 1) + '-01')
+  const before = contract.prices.findLast((p) => p !== price && p.valid_from < from) ?? contract.prices[0]
+  const [draft, setDraft] = useState(() => toDraft(price ?? contract.prices.at(-1)))
+  const done = (r: { adjusted: number }) => {
+    toast({ text: r.adjusted ? `Gespeichert, ${r.adjusted === 1 ? 'eine gebuchte Zahlung' : `${r.adjusted} gebuchte Zahlungen`} angepasst` : 'Gespeichert' })
+    app.open({ type: 'contract-detail', id: contract.id })
+  }
+  const save = useAction((body: object) => api<{ adjusted: number }>('POST', `/contracts/${contract.id}/prices`, body))
+  const remove = useAction(() => api<{ adjusted: number }>('DELETE', `/contracts/${contract.id}/prices/${price!.valid_from}`))
+  const fail = { onSuccess: done, onError: (e: Error) => toast({ text: e.message, error: true }) }
+
+  const parsed = readDraft(draft)
+  const submit = () => {
+    if (typeof parsed === 'string') return toast({ text: parsed, error: true })
+    save.mutate({ ...parsed, valid_from: from, replaces: price?.valid_from }, fail)
+  }
+  const diff = typeof parsed === 'string' ? 0 : parsed.amount - before.amount
+  return (
+    <Sheet
+      title={price ? 'Preisänderung' : `${contract.name}: neuer Preis`}
+      onClose={onClose}
+      onSubmit={submit}
+      menu={price && (
+        <Menu label="Aktionen" trigger={<EllipsisVertical size={20} />} items={[{ label: 'Preisänderung löschen', icon: <Trash2 size={18} />, danger: true, run: () => remove.mutate(undefined, fail) }]} />
+      )}
+      footer={<button className="btn btn-primary" disabled={save.isPending || !from}>Speichern</button>}
+    >
+      <TextField
+        label="Gilt ab"
+        type="date"
+        value={from}
+        onChange={setFrom}
+        hint={from && from <= localToday() ? 'Schon gebuchte Zahlungen ab diesem Tag werden angepasst. Von Hand geänderte Beträge bleiben.' : 'Zahlungen vor diesem Tag behalten ihren Betrag.'}
+      />
+      <PriceFields value={draft} onChange={setDraft} />
+      {diff !== 0 && (
+        <p className="notice">
+          Bisher {money(before.amount)}, dann {money(before.amount + diff)} {per(contract.interval_months)}. Das sind {money(Math.abs(diff))} {diff > 0 ? 'mehr' : 'weniger'}.
+        </p>
+      )}
+    </Sheet>
   )
 }
 
@@ -150,7 +259,7 @@ export function ContractForm({ contract, from, kind = 'expense', onClose }: { co
     notice_unit: 'month' as const,
   })
   const source = contract ?? from
-  const [amount, setAmount] = useState(source ? centsToInput(source.amount) : '')
+  const [price, setPrice] = useState(() => toDraft(source))
   const [term, setTerm] = useState(c.term_months ? String(c.term_months) : '')
   const [notice, setNotice] = useState(String(c.notice_value))
   const { save, busy } = useSave(contract ? 'PUT' : 'POST', contract ? `/contracts/${contract.id}` : '/contracts')
@@ -158,9 +267,9 @@ export function ContractForm({ contract, from, kind = 'expense', onClose }: { co
   const income = c.kind === 'income'
 
   const submit = async () => {
-    const cents = parseMoney(amount)
-    if (!cents) return toast({ text: 'Bitte einen Betrag eingeben, zum Beispiel 12,50', error: true })
-    const body = { ...c, amount: cents, term_months: income ? 0 : +term || 0, notice_value: +notice || 0, from_entry: from?.id }
+    const parsed = readDraft(price)
+    if (typeof parsed === 'string') return toast({ text: parsed, error: true })
+    const body = { ...c, ...parsed, term_months: income ? 0 : +term || 0, notice_value: +notice || 0, from_entry: from?.id }
     if (await save(body, contract ? 'Gespeichert' : income ? 'Regelmäßiger Eingang angelegt' : 'Vertrag angelegt')) onClose()
   }
   const options = intervals.some((i) => i[0] === c.interval_months) ? intervals : [...intervals, [c.interval_months, `Alle ${c.interval_months} Monate`, ''] as const]
@@ -173,7 +282,13 @@ export function ContractForm({ contract, from, kind = 'expense', onClose }: { co
     >
       <Segmented label="Art" value={c.kind} options={kinds} onChange={(k) => up({ kind: k, category_id: null })} />
       <TextField label="Name" value={c.name} onChange={(name) => up({ name })} placeholder={income ? 'Zum Beispiel Gehalt' : 'Zum Beispiel Strom'} maxLength={200} />
-      <MoneyField value={amount} onChange={setAmount} />
+      <PriceFields value={price} onChange={setPrice} />
+      {contract && (
+        <p className="small muted">
+          Hier korrigierst du den aktuellen Preis. Ändert er sich zu einem bestimmten Tag?{' '}
+          <button type="button" className="link" onClick={() => app.open({ type: 'price', contract })}>Neuen Preis eintragen</button>
+        </p>
+      )}
       <div className="pair">
         <SelectField label="Zahlung" value={c.interval_months} onChange={(v) => up({ interval_months: +v })} options={options.map((i) => [i[0], i[1]])} />
         <TextField label="Eine Zahlung am" type="date" value={c.due_date} onChange={(due_date) => up({ due_date })} />
