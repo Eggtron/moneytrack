@@ -5,7 +5,7 @@ import { useApp } from './context'
 import { centsToInput, dayFull, dayShort, daysUntil, localToday, money, monthName, parseMoney } from './format'
 import { CategoryField, MoneyField, useSave } from './forms'
 import { CategoryIcon } from './icons'
-import { Confirm, Empty, Field, LoadError, Menu, Sheet, Switch, TextField, useReport, useToast } from './ui'
+import { Confirm, Empty, Field, LoadError, Menu, Sheet, StickyColumn, Switch, TextField, useReport, useToast } from './ui'
 
 const missing = (p: Pot) => Math.max(0, p.target - p.saved)
 
@@ -42,6 +42,26 @@ function Progress({ pot }: { pot: Pot }) {
   )
 }
 
+export function PotRow({ pot: p }: { pot: Pot }) {
+  const app = useApp()
+  const [text, warn] = hint(p)
+  return (
+    <li>
+      <button type="button" className="row pot" onClick={() => app.open({ type: 'pot-detail', id: p.id })}>
+        <CategoryIcon icon={app.categories.find((c) => c.id === p.category_id)?.icon ?? 'piggy'} />
+        <span className="row-main">
+          <span className="pot-line">
+            <span className="row-title">{p.name}</span>
+            <span className="num">{p.private && <Lock size={14} className="mark" aria-label="Privat" />} {money(p.saved, true)} von {money(p.target, true)}</span>
+          </span>
+          <Progress pot={p} />
+          <span className={'row-sub' + (warn ? ' warn' : '')}>{text}</span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
 export function PotsPage() {
   const app = useApp()
   const q = usePots()
@@ -49,37 +69,23 @@ export function PotsPage() {
   const open = (q.data ?? []).filter((p) => !p.done)
   const done = (q.data ?? []).filter((p) => p.done)
   const rate = open.reduce((n, p) => n + (monthlyRate(p) ?? 0), 0)
-  const row = (p: Pot) => {
-    const [text, warn] = hint(p)
-    return (
-      <li key={p.id}>
-        <button type="button" className="row pot" onClick={() => app.open({ type: 'pot-detail', id: p.id })}>
-          <CategoryIcon icon={app.categories.find((c) => c.id === p.category_id)?.icon ?? 'piggy'} />
-          <span className="row-main">
-            <span className="pot-line">
-              <span className="row-title">{p.name}</span>
-              <span className="num">{p.private && <Lock size={14} className="mark" aria-label="Privat" />} {money(p.saved, true)} von {money(p.target, true)}</span>
-            </span>
-            <Progress pot={p} />
-            <span className={'row-sub' + (warn ? ' warn' : '')}>{text}</span>
-          </span>
-        </button>
-      </li>
-    )
-  }
+  const list = (pots: Pot[]) => <ul className="rows cards">{pots.map((p) => <PotRow key={p.id} pot={p} />)}</ul>
   return (
     <div className="page page-narrow">
       <header className="page-head"><h1>Töpfe</h1></header>
       {q.isPending ? <div className="loading" aria-busy="true" /> : (
-        <>
+        <div className={rate > 0 ? 'split' : undefined}>
           {rate > 0 && (
+            <StickyColumn>
             <div className="panel balance">
               <span className="balance-label">Zurücklegen im Monat</span>
               <strong>{money(rate, true)}</strong>
               <span className="balance-sub">damit alle Töpfe rechtzeitig voll sind</span>
             </div>
+            </StickyColumn>
           )}
-          {open.length ? <ul className="rows">{open.map(row)}</ul> : (
+          <div>
+          {open.length ? list(open) : (
             <Empty title={done.length ? 'Kein offener Topf' : 'Noch keine Töpfe'}>
               Spare auf ein Ziel hin, zum Beispiel eine Klassenfahrt oder den Urlaub. Du siehst, was noch fehlt und wie viel du im Monat zurücklegen solltest.
               {app.canEdit && (
@@ -93,10 +99,11 @@ export function PotsPage() {
           {!!done.length && (
             <details className="group">
               <summary>Abgeschlossen ({done.length})</summary>
-              <ul className="rows">{done.map(row)}</ul>
+              {list(done)}
             </details>
           )}
-        </>
+          </div>
+        </div>
       )}
     </div>
   )

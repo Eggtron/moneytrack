@@ -171,6 +171,9 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
 .balance .share-line strong { min-width: 3.2em; font-size: 1rem; font-weight: 650; letter-spacing: 0; text-align: right; }
 .shares .bar-track { display: block; }
 
+/* Only on large screens, see below */
+.overview { display: none; }
+
 /* ---- sankey ---- */
 .sankey { position: relative; margin-top: 10px; }
 .sankey svg { display: block; overflow: visible; }
@@ -323,7 +326,8 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
   .panel { padding: 22px 24px; }
 }
 @media (min-width: 900px) {
-  body:has(.nav) { padding-left: 208px; }
+  /* Not on body: open dialogs reset its padding to lock scrolling. */
+  #root:has(.nav) { padding-left: 208px; }
   .nav { inset: 0 auto 0 0; width: 208px; height: auto; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 20px 14px; border: 0; border-right: 1px solid var(--line); }
   .nav a { flex-direction: row; justify-content: start; gap: 12px; height: 46px; padding: 0 14px; border-radius: 12px; font-size: 1rem; }
   .nav a:hover { background: var(--sunken); }
@@ -337,9 +341,48 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
   .back { display: none; }
   .settings-nav a.active { background: var(--accent-soft); }
 }
+/* Side panel for forms and details: the page behind stays visible. */
+@media (min-width: 900px) {
+  .overlay { background: rgb(6 20 18 / 0.28); }
+  .sheet:not(.sheet-small) { inset: 0 0 0 auto; translate: none; width: 480px; max-height: none; border-radius: 22px 0 0 22px; animation-name: slide; }
+  .sheet:not(.sheet-small) .sheet-form { flex: 1; }
+  .sheet:not(.sheet-small) .sheet-body { flex: 1; }
+}
+@keyframes slide { from { transform: translateX(60px); opacity: 0; } }
+
 @media (min-width: 1160px) {
-  .month-cols { grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); align-items: start; }
-  .flow-panel { position: sticky; top: 24px; }
+  .page { max-width: 1720px; }
+  .month-cols { grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr); gap: 28px; }
+  .split { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(0, 2fr); gap: 28px; }
+  .split > * { min-width: 0; }
+  .split-even { grid-template-columns: 1.4fr 1fr; }
+  .split .panel.balance { margin-bottom: 0; }
+  .split-even summary { margin-top: 0; }
+  .sticky-col { position: sticky; top: min(28px, calc(100dvh - var(--height, 0px) - 28px)); align-self: start; display: grid; gap: 20px; }
+  .sticky-col > * { min-width: 0; }
+
+  /* Pots as cards next to each other */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; background: none; border-radius: 0; overflow: visible; }
+  .cards > li { background: var(--surface); border-radius: 18px; overflow: hidden; }
+  .cards > li + li { border: 0; }
+  .cards .row { height: 100%; padding: 18px; }
+
+  .page-settings { grid-template-columns: 320px minmax(0, 760px); }
+
+  .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
+  .overview .panel { padding: 18px 10px 8px; }
+  .overview header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 14px 4px; }
+  .overview .rows { margin: 0; border-radius: 0; }
+  .overview .pot-line { flex-wrap: wrap; gap: 0 12px; }
+}
+@media (min-width: 1500px) {
+  .split:not(.split-even) { grid-template-columns: 440px minmax(0, 1fr); }
+
+  /* Contracts: the status gets its own column */
+  .contract .row-main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 20px; }
+  .contract .row-title, .contract .row-sub { grid-column: 1; }
+  .contract .row-status { grid-area: 1 / 2 / span 2; align-self: center; }
+  .contract .num { min-width: 130px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

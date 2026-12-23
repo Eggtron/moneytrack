@@ -82,7 +82,8 @@ export function Sankey({ entries, by, selected, onSelect }: {
 
   const GAP = 30 // room for a two-line label per node
   const rows = Math.max(...(['left', 'right'] as const).map((s) => flow.nodes.filter((n) => n.side === s).length))
-  const height = Math.max(240, rows * GAP + 150)
+  // Large screens have the room for thicker, easier to compare flows.
+  const height = Math.max(240, rows * GAP + 150, width > 600 ? Math.min(width * 0.6, 520) : 0)
 
   const graph = useMemo(() => {
     if (!width) return null

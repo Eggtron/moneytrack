@@ -53,17 +53,19 @@ export function TodosPage() {
     <div className="page page-narrow">
       <header className="page-head"><h1>Aufgaben</h1></header>
       {q.isPending ? <div className="loading" aria-busy="true" /> : (
-        <>
+        <div className={done.length ? 'split split-even' : undefined}>
+          <div>
           {open.length ? <ul className="rows">{open.map(row)}</ul> : (
             <Empty title="Nichts zu tun">Merke dir hier zum Beispiel vor, wann du einen Vertrag kündigen willst. Du bekommst rechtzeitig eine Erinnerung.</Empty>
           )}
+          </div>
           {!!done.length && (
-            <details className="group">
+            <details className="group" open={matchMedia('(min-width: 1160px)').matches}>
               <summary>Erledigt ({done.length})</summary>
               <ul className="rows">{done.map(row)}</ul>
             </details>
           )}
-        </>
+        </div>
       )}
     </div>
   )

@@ -1,6 +1,6 @@
 import { Check, ChevronDown, X } from 'lucide-react'
 import { Dialog, DropdownMenu } from 'radix-ui'
-import { createContext, useCallback, useContext, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 // ---- toast ----
 
@@ -50,10 +50,11 @@ export function useReport() {
   }
 }
 
-// ---- sheet: slides up from the bottom on phones, centred on larger screens ----
+// ---- sheet: from the bottom on phones, centred on tablets, a side panel on desktops ----
 
-export function Sheet({ title, onClose, menu, children, footer, onSubmit }: {
+export function Sheet({ title, small, onClose, menu, children, footer, onSubmit }: {
   title: string
+  small?: boolean // a short question: stays a centred dialog on large screens
   onClose: () => void
   menu?: ReactNode
   children: ReactNode
@@ -69,7 +70,7 @@ export function Sheet({ title, onClose, menu, children, footer, onSubmit }: {
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
-          className="sheet"
+          className={small ? 'sheet sheet-small' : 'sheet'}
           aria-describedby={undefined}
           // Toast buttons live outside the dialog and must not close it.
           onInteractOutside={(e) => (e.target as Element).closest('.toast-area') && e.preventDefault()}
@@ -101,6 +102,7 @@ export function Confirm({ title, text, action, danger, onConfirm, onClose }: {
 }) {
   return (
     <Sheet
+      small
       title={title}
       onClose={onClose}
       onSubmit={onConfirm}
@@ -109,6 +111,21 @@ export function Confirm({ title, text, action, danger, onConfirm, onClose }: {
       <p>{text}</p>
     </Sheet>
   )
+}
+
+/**
+ * A column that stays in view while the one next to it scrolls. If it is taller
+ * than the window, it scrolls along until its end is visible and stays there.
+ */
+export function StickyColumn({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    const ro = new ResizeObserver(() => el.style.setProperty('--height', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return <div className="sticky-col" ref={ref}>{children}</div>
 }
 
 // ---- menus ----

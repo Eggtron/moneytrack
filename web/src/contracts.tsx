@@ -4,11 +4,11 @@ import { api, useAction, useContracts, useTodos, type Contract, type Todo } from
 import { useApp } from './context'
 import { dayFull, dayShort, daysUntil, localToday, money, per, relativeDay } from './format'
 import { CategoryIcon } from './icons'
-import { Confirm, Empty, LoadError, Menu, Picker, Sheet, useReport } from './ui'
+import { Confirm, Empty, LoadError, Menu, Picker, Sheet, StickyColumn, useReport } from './ui'
 
 const monthly = (c: Contract) => c.amount / c.interval_months
 const ended = (c: Contract) => !!c.end_date && daysUntil(c.end_date) < 0
-const plannedCancel = (c: Contract, todos: Todo[]) => todos.find((t) => t.contract_id === c.id && !t.done)
+export const plannedCancel = (c: Contract, todos: Todo[]) => todos.find((t) => t.contract_id === c.id && !t.done)
 
 const upcoming = (c: Contract) => c.prices.find((p) => p.valid_from > localToday())
 const priceAt = (c: Contract, day: string) => c.prices.findLast((p) => p.valid_from <= day)!
@@ -110,7 +110,8 @@ export function ContractsPage() {
           )}
         </Empty>
       ) : (
-        <>
+        <div className="split">
+          <StickyColumn>
           <section className="panel balance">
             <span className="balance-label">Feste Kosten im Monat</span>
             <strong>{money(cost)}</strong>
@@ -119,6 +120,8 @@ export function ContractsPage() {
             </span>
             {byCategory.length > 0 && <Shares slices={byCategory} total={cost} selected={chosen?.id ?? null} onSelect={setFilter} />}
           </section>
+          </StickyColumn>
+          <div>
           {chosen && (
             <button type="button" className="filter-chip" onClick={() => setFilter(null)}>
               Nur {chosen.name} <X size={14} aria-label="Filter entfernen" />
@@ -136,12 +139,12 @@ export function ContractsPage() {
                   const about = [name !== catName(c.category_id) && catName(c.category_id), c.provider, app.people.length > 1 && app.personName(c.user_id)].filter(Boolean).join(', ')
                   return (
                     <li key={c.id}>
-                      <button type="button" className="row" onClick={() => app.open({ type: 'contract-detail', id: c.id })}>
+                      <button type="button" className="row contract" onClick={() => app.open({ type: 'contract-detail', id: c.id })}>
                         <CategoryIcon icon={app.categories.find((x) => x.id === c.category_id)?.icon} />
                         <span className="row-main">
                           <span className="row-title">{c.name}</span>
                           {about && <span className="row-sub">{about}</span>}
-                          {text && <span className={'row-sub ' + tone}>{text}</span>}
+                          {text && <span className={'row-sub row-status ' + tone}>{text}</span>}
                         </span>
                         {c.private && <Lock size={15} className="mark" aria-label="Privat" />}
                         <span className="num">
@@ -156,7 +159,8 @@ export function ContractsPage() {
               </ul>
             </div>
           ))}
-        </>
+          </div>
+        </div>
       )}
     </div>
   )
