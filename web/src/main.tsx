@@ -1,7 +1,7 @@
 import '@fontsource-variable/hanken-grotesk'
 import './styles.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesGantt, FileText, ListChecks, Plus, Settings } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChartNoAxesGantt, FileText, ListChecks, PiggyBank, Plus, Settings } from 'lucide-react'
 import { Component, StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
@@ -12,6 +12,7 @@ import { ContractForm, EndContractForm, EntryForm, PriceForm, TodoForm } from '.
 import { daysUntil, setCurrency } from './format'
 import { Login } from './login'
 import { MonthPage } from './month'
+import { PotDetail, PotForm, PotsPage } from './pots'
 import { SettingsPage } from './settings'
 import { TodosPage } from './todos'
 import { LoadError, Menu, ToastProvider } from './ui'
@@ -79,13 +80,14 @@ function Main() {
     <Menu
       className="fab"
       label="Neu anlegen"
-      align="center"
+      align="end"
       trigger={<><Plus size={24} /><span className="fab-text">Neu</span></>}
       items={[
         { label: 'Ausgang', icon: <ArrowUpRight size={18} />, run: () => setSheet({ type: 'entry', kind: 'expense' }) },
         { label: 'Eingang', icon: <ArrowDownLeft size={18} />, run: () => setSheet({ type: 'entry', kind: 'income' }) },
         'line',
         { label: 'Vertrag', icon: <FileText size={18} />, run: () => setSheet({ type: 'contract' }) },
+        { label: 'Topf', icon: <PiggyBank size={18} />, run: () => setSheet({ type: 'pot' }) },
         { label: 'Aufgabe', icon: <ListChecks size={18} />, run: () => setSheet({ type: 'todo' }) },
       ]}
     />
@@ -97,18 +99,20 @@ function Main() {
           <ChartNoAxesGantt size={22} /><span>Monat</span>
         </NavLink>
         <NavLink to="/vertraege"><FileText size={22} /><span>Verträge</span></NavLink>
-        {add}
+        <NavLink to="/toepfe"><PiggyBank size={22} /><span>Töpfe</span></NavLink>
         <NavLink to="/todos">
           <ListChecks size={22} /><span>Aufgaben</span>
           {due > 0 && <b className="badge" aria-label={`${due} fällig`}>{due}</b>}
         </NavLink>
         <NavLink to="/einstellungen"><Settings size={22} /><span>Mehr</span></NavLink>
+        {add}
       </nav>
       <Routes>
         <Route element={<PageWithSheets sheet={sheet} close={close} page={<MonthPage />} />} path="/" />
         <Route element={<PageWithSheets sheet={sheet} close={close} page={<MonthPage />} />} path="/monat/:ym" />
         <Route element={<PageWithSheets sheet={sheet} close={close} page={<ContractsPage />} />} path="/vertraege" />
         <Route element={<PageWithSheets sheet={sheet} close={close} page={<TodosPage />} />} path="/todos" />
+        <Route element={<PageWithSheets sheet={sheet} close={close} page={<PotsPage />} />} path="/toepfe" />
         <Route element={<PageWithSheets sheet={sheet} close={close} page={<SettingsPage />} />} path="/einstellungen/:section?" />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -121,7 +125,9 @@ function PageWithSheets({ page, sheet: s, close }: { page: React.ReactNode; shee
   return (
     <>
       <main>{page}</main>
-      {s?.type === 'entry' && <EntryForm key={`${s.entry?.id}-${s.copy}`} entry={s.entry} kind={s.kind} copy={s.copy} onClose={close} />}
+      {s?.type === 'entry' && <EntryForm key={`${s.entry?.id}-${s.copy}`} entry={s.entry} kind={s.kind} copy={s.copy} pot={s.pot} amount={s.amount} onClose={close} />}
+      {s?.type === 'pot' && <PotForm pot={s.pot} onClose={close} />}
+      {s?.type === 'pot-detail' && <PotDetail id={s.id} onClose={close} />}
       {s?.type === 'contract' && <ContractForm contract={s.contract} from={s.from} kind={s.kind} onClose={close} />}
       {s?.type === 'contract-detail' && <ContractDetail id={s.id} onClose={close} />}
       {s?.type === 'end-contract' && <EndContractForm contract={s.contract} onClose={close} />}

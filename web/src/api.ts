@@ -28,6 +28,7 @@ export interface Entry {
   user_id: number
   private: boolean
   contract_id: number | null
+  pot_id?: number | null
   planned?: boolean
 }
 export interface Part { label: string; amount: number }
@@ -60,6 +61,21 @@ export interface Contract {
   cancel_by: string
   last_day: string
   next_due: string
+}
+export interface Pot {
+  id: number
+  name: string
+  target: number
+  start_amount: number
+  due_date: string
+  category_id: number | null
+  user_id: number
+  private: boolean
+  note: string
+  done: boolean
+  saved: number
+  /** How much of `saved` was put in this month. */
+  this_month: number
 }
 export interface Todo {
   id: number
@@ -114,6 +130,8 @@ export const useBootstrap = () => useQuery({ queryKey: ['bootstrap'], queryFn: g
 export const useMonth = (month: string) =>
   useQuery({ queryKey: ['month', month], queryFn: get<{ month: string; entries: Entry[] }>('/months/' + month) })
 export const useContracts = () => useQuery({ queryKey: ['contracts'], queryFn: get<Contract[]>('/contracts') })
+export const usePots = () => useQuery({ queryKey: ['pots'], queryFn: get<Pot[]>('/pots') })
+export const usePotEntries = (id: number) => useQuery({ queryKey: ['pots', id], queryFn: get<Entry[]>(`/pots/${id}/entries`) })
 export const useTodos = () => useQuery({ queryKey: ['todos'], queryFn: get<Todo[]>('/todos') })
 export const useAdmin = <T>(path: string) => useQuery({ queryKey: ['admin', path], queryFn: get<T>('/admin' + path) })
 

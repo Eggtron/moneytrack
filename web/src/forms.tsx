@@ -1,6 +1,6 @@
 import { Copy, EllipsisVertical, FileText, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { api, useAction, useContracts, type Contract, type Entry, type Kind, type Part, type Price, type Todo } from './api'
+import { api, useAction, useContracts, usePots, type Contract, type Entry, type Kind, type Part, type Pot, type Price, type Todo } from './api'
 import { useApp } from './context'
 import { addDays, centsToInput, currencySymbol, dayFull, intervals, localToday, money, parseMoney, per, shiftMonth } from './format'
 import { useViewedMonth } from './month'
@@ -8,9 +8,9 @@ import { Field, Menu, Segmented, SelectField, Sheet, Switch, TextField, useRepor
 
 const kinds: [Kind, string][] = [['expense', 'Ausgang'], ['income', 'Eingang']]
 
-function MoneyField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export function MoneyField({ label = 'Betrag', hint, value, onChange, autoFocus }: { label?: string; hint?: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
-    <Field label="Betrag">
+    <Field label={label} hint={hint}>
       {(id) => (
         <div className="money-input">
           <input id={id} inputMode="decimal" autoComplete="off" placeholder="0,00" value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
@@ -130,7 +130,7 @@ export function PriceForm({ contract, price, onClose }: { contract: Contract; pr
   )
 }
 
-function CategoryField({ kind, value, onChange }: { kind: Kind; value: number | null; onChange: (v: number | null) => void }) {
+export function CategoryField({ kind, value, onChange }: { kind: Kind; value: number | null; onChange: (v: number | null) => void }) {
   const { categories } = useApp()
   return (
     <SelectField
@@ -160,14 +160,22 @@ function OwnerFields({ user, priv, onChange, foreign }: {
   )
 }
 
-function useSave<T>(method: string, path: string) {
+export function useSave<T>(method: string, path: string) {
   const action = useAction((body: T) => api(method, path, body))
   const report = useReport()
   return { busy: action.isPending, save: (body: T, done?: string) => report(action.mutateAsync(body), done) }
 }
 
-export function EntryForm({ entry, kind = 'expense', copy, onClose }: { entry?: Entry; kind?: Kind; copy?: boolean; onClose: () => void }) {
+export function EntryForm({ entry, kind = 'expense', copy, pot, amount: suggested, onClose }: {
+  entry?: Entry
+  kind?: Kind
+  copy?: boolean
+  pot?: Pot // contributing to or taking from this pot
+  amount?: number
+  onClose: () => void
+}) {
   const app = useApp()
+  const pots = usePots().data ?? []
   const toast = useToast()
   const report = useReport()
   const month = useViewedMonth()
@@ -175,24 +183,31 @@ export function EntryForm({ entry, kind = 'expense', copy, onClose }: { entry?: 
   const existing = entry && !copy
   const [e, set] = useState({
     kind: entry?.kind ?? kind,
-    title: entry?.title ?? '',
+    title: entry?.title ?? pot?.name ?? '',
     note: entry?.note ?? '',
     date: existing ? entry.date : month === today.slice(0, 7) ? today : month + '-01',
-    category_id: entry?.category_id ?? null,
+    category_id: entry?.category_id ?? (kind === 'expense' ? pot?.category_id : null) ?? null,
     user_id: entry?.user_id ?? app.me.id,
     private: entry?.private ?? false,
+    pot_id: entry?.pot_id ?? pot?.id ?? null,
   })
-  const [amount, setAmount] = useState(entry ? centsToInput(entry.amount) : '')
+  const [amount, setAmount] = useState(entry ? centsToInput(entry.amount) : suggested ? centsToInput(suggested) : '')
   const { save, busy } = useSave(existing ? 'PUT' : 'POST', existing ? `/entries/${entry.id}` : '/entries')
   const remove = useAction((id: number) => api('DELETE', `/entries/${id}`))
   const restore = useAction((old: Entry) => api('POST', '/entries', old))
   const up = (p: Partial<typeof e>) => set({ ...e, ...p })
 
+  const chosen = pots.find((p) => p.id === e.pot_id)
+  // The pot is given when it was opened from there; contract payments cannot go into one.
+  const potOptions = pot || (existing && entry.contract_id) ? [] : pots.filter((p) => !p.done || p.id === e.pot_id)
+
   const submit = async () => {
     const cents = parseMoney(amount)
     if (!cents) return toast({ text: 'Bitte einen Betrag eingeben, zum Beispiel 12,50', error: true })
     const title = e.title.trim() || app.categories.find((c) => c.id === e.category_id)?.name || ''
-    if (await save({ ...e, title, amount: cents }, 'Gespeichert')) onClose()
+    if (!(await save({ ...e, title, amount: cents }, 'Gespeichert'))) return
+    if (pot) app.open({ type: 'pot-detail', id: pot.id })
+    else onClose()
   }
   const del = async () => {
     if (!entry || !(await report(remove.mutateAsync(entry.id)))) return
@@ -201,7 +216,7 @@ export function EntryForm({ entry, kind = 'expense', copy, onClose }: { entry?: 
   }
   return (
     <Sheet
-      title={existing ? (e.kind === 'income' ? 'Eingang' : 'Ausgang') : 'Neuer Eintrag'}
+      title={existing ? (e.kind === 'income' ? 'Eingang' : 'Ausgang') : pot ? (kind === 'income' ? 'Aus dem Topf nehmen' : 'Einzahlen') : 'Neuer Eintrag'}
       onClose={onClose}
       onSubmit={submit}
       menu={existing && app.canEdit && (
@@ -211,7 +226,7 @@ export function EntryForm({ entry, kind = 'expense', copy, onClose }: { entry?: 
           items={[
             entry.contract_id
               ? { label: 'Vertrag ansehen', icon: <FileText size={18} />, run: () => app.open({ type: 'contract-detail', id: entry.contract_id! }) }
-              : { label: 'Als Vertrag markieren', icon: <FileText size={18} />, run: () => app.open({ type: 'contract', from: entry }) },
+              : !entry.pot_id && { label: 'Als Vertrag markieren', icon: <FileText size={18} />, run: () => app.open({ type: 'contract', from: entry }) },
             { label: 'Duplizieren', icon: <Copy size={18} />, run: () => app.open({ type: 'entry', entry, copy: true }) },
             'line',
             { label: 'Löschen', icon: <Trash2 size={18} />, danger: true, run: () => void del() },
@@ -221,14 +236,24 @@ export function EntryForm({ entry, kind = 'expense', copy, onClose }: { entry?: 
       footer={app.canEdit && <button className="btn btn-primary" disabled={busy}>Speichern</button>}
     >
       <fieldset className="plain" disabled={!app.canEdit}>
-        <Segmented label="Art" value={e.kind} options={kinds} onChange={(k) => up({ kind: k, category_id: null })} />
+        {!pot && <Segmented label="Art" value={e.kind} options={kinds} onChange={(k) => up({ kind: k, category_id: null })} />}
+        {pot && <p className="notice">{kind === 'income' ? 'Der Betrag steht diesem Monat wieder als Eingang zur Verfügung.' : `Der Betrag wird als Ausgang gebucht und kommt in den Topf „${pot.name}“.`}</p>}
         <MoneyField value={amount} onChange={setAmount} autoFocus={!existing} />
         <CategoryField kind={e.kind} value={e.category_id} onChange={(category_id) => up({ category_id })} />
         <TextField label="Bezeichnung" value={e.title} onChange={(title) => up({ title })} placeholder={app.categories.find((c) => c.id === e.category_id)?.name ?? 'Wofür?'} maxLength={200} />
         <TextField label="Datum" type="date" value={e.date} onChange={(date) => up({ date })} />
-        <details className="more" open={!!e.note || e.private || (existing && e.user_id !== app.me.id)}>
-          <summary>{app.people.length > 1 ? 'Person und Notiz' : 'Notiz'}</summary>
-          <OwnerFields user={e.user_id} priv={e.private} foreign={existing && entry.user_id !== app.me.id} onChange={up} />
+        <details className="more" open={!!e.note || e.private || (!pot && !!e.pot_id) || (existing && e.user_id !== app.me.id)}>
+          <summary>{[potOptions.length > 0 && 'Topf', app.people.length > 1 && 'Person', 'Notiz'].filter(Boolean).join(', ').replace(/, (\S+)$/, ' und $1')}</summary>
+          {!!potOptions.length && (
+            <SelectField
+              label={e.kind === 'income' ? 'Aus Topf entnommen' : 'In einen Topf'}
+              hint={chosen && !chosen.private && app.people.length > 1 ? 'Einzahlungen in gemeinsame Töpfe sehen alle.' : undefined}
+              value={e.pot_id ?? ''}
+              onChange={(v) => up({ pot_id: v ? +v : null })}
+              options={[['', 'Kein Topf'], ...potOptions.map((p): [number, string] => [p.id, p.name])]}
+            />
+          )}
+          <OwnerFields user={e.user_id} priv={e.private} foreign={!!chosen || (existing && entry.user_id !== app.me.id)} onChange={up} />
           <Field label="Notiz">{(id) => <textarea id={id} rows={3} value={e.note} onChange={(ev) => up({ note: ev.target.value })} />}</Field>
         </details>
       </fieldset>

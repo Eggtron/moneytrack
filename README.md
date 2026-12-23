@@ -4,6 +4,7 @@ Haushaltsbuch für die ganze Familie: ein einziges Programm mit eingebauter SQLi
 
 - **Monate:** Eingänge und Ausgänge erfassen, nach Kategorien ordnen, sortieren und filtern. Jeder Monat hat sein eigenes Sankey-Diagramm.
 - **Verträge:** werden automatisch gebucht. Aus Laufzeit und Frist berechnet MoneyTrack, bis wann du kündigen musst. Preisänderungen gelten ab einem Tag deiner Wahl, und ein Preis lässt sich in Posten aufteilen (Kaltmiete, Nebenkosten). Ein vorhandener Ausgang lässt sich als Vertrag markieren.
+- **Töpfe:** Sparziele mit Betrag und Termin, zum Beispiel eine Klassenfahrt. MoneyTrack zeigt, was noch fehlt und wie viel du dafür im Monat zurücklegen solltest.
 - **Aufgaben:** mit Fälligkeit, Erinnerung und Zuständigkeit, zum Beispiel „Strom kündigen“.
 - **Familie:** mehrere Konten mit den Rollen Verwaltung, Mitglied und Nur ansehen. Einträge können privat sein.
 - **Anmeldung:** mit Benutzername und Passwort, in der App auf SSO (OpenID Connect) umstellbar.

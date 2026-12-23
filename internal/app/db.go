@@ -126,6 +126,23 @@ CREATE TABLE contract_prices (
 	parts TEXT NOT NULL DEFAULT '[]',
 	PRIMARY KEY (contract_id, valid_from)
 );
+`, `
+-- Savings goals. What is in a pot: start_amount, plus the expenses and minus the
+-- income entries that point to it.
+CREATE TABLE pots (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	target INTEGER NOT NULL CHECK (target > 0),
+	start_amount INTEGER NOT NULL DEFAULT 0 CHECK (start_amount >= 0),
+	due_date TEXT NOT NULL DEFAULT '',
+	category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	private INTEGER NOT NULL DEFAULT 0,
+	note TEXT NOT NULL DEFAULT '',
+	done INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE entries ADD COLUMN pot_id INTEGER REFERENCES pots(id) ON DELETE SET NULL;
+CREATE INDEX entries_pot ON entries(pot_id);
 `}
 
 func dsn(path string, pragmas ...string) string {

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, EllipsisVertical, FileText, Lock, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, EllipsisVertical, FileText, Lock, PiggyBank, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -220,6 +220,7 @@ function EntryList({ entries, sort, kind }: { entries: Entry[]; sort: Sort; kind
                     </span>
                   </span>
                   {e.contract_id && <FileText size={15} className="mark" aria-label="Vertrag" />}
+                  {e.pot_id && <PiggyBank size={16} className="mark" aria-label="Topf" />}
                   {e.private && <Lock size={15} className="mark" aria-label="Privat" />}
                   <span className={'num' + (e.kind === 'income' ? ' plus' : '')}>{money(e.amount)}</span>
                 </button>

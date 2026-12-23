@@ -32,6 +32,7 @@ type Entry struct {
 	UserID     int64  `json:"user_id"`
 	Private    bool   `json:"private"`
 	ContractID *int64 `json:"contract_id"`
+	PotID      *int64 `json:"pot_id"`
 	Planned    bool   `json:"planned,omitempty"` // forecast from a contract, not stored
 }
 
@@ -228,7 +229,7 @@ func (s *Server) handleDeleteCategory(_ http.ResponseWriter, r *http.Request) (a
 
 // ---- months and entries ----
 
-const entryCols = "id, kind, date, amount, title, note, category_id, user_id, private, contract_id"
+const entryCols = "id, kind, date, amount, title, note, category_id, user_id, private, contract_id, pot_id"
 
 func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]Entry, error) {
 	rows, err := q.QueryContext(ctx, "SELECT "+entryCols+" FROM entries WHERE "+where, args...)
@@ -239,7 +240,7 @@ func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]
 	out := []Entry{}
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Date, &e.Amount, &e.Title, &e.Note, &e.CategoryID, &e.UserID, &e.Private, &e.ContractID); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Date, &e.Amount, &e.Title, &e.Note, &e.CategoryID, &e.UserID, &e.Private, &e.ContractID, &e.PotID); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -248,8 +249,8 @@ func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]
 }
 
 func insertEntry(ctx context.Context, q querier, e Entry) (int64, error) {
-	res, err := q.ExecContext(ctx, "INSERT INTO entries(kind,date,amount,title,note,category_id,user_id,private,contract_id) VALUES(?,?,?,?,?,?,?,?,?)",
-		e.Kind, e.Date, e.Amount, e.Title, e.Note, e.CategoryID, e.UserID, e.Private, e.ContractID)
+	res, err := q.ExecContext(ctx, "INSERT INTO entries(kind,date,amount,title,note,category_id,user_id,private,contract_id,pot_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+		e.Kind, e.Date, e.Amount, e.Title, e.Note, e.CategoryID, e.UserID, e.Private, e.ContractID, e.PotID)
 	if err != nil {
 		return 0, err
 	}
@@ -317,14 +318,19 @@ func (s *Server) handleSaveEntry(w http.ResponseWriter, r *http.Request) (any, e
 		if err := checkRefs(ctx, tx, e.Kind, e.CategoryID, e.UserID); err != nil {
 			return err
 		}
+		if err := applyPot(ctx, tx, &e, u.ID); err != nil {
+			return err
+		}
 		if e.Private && e.UserID != u.ID {
 			return forbidden(notYours)
 		}
 		if id == 0 {
 			e.ContractID = nil
 			var err error
-			e.ID, err = insertEntry(ctx, tx, e)
-			return err
+			if e.ID, err = insertEntry(ctx, tx, e); err != nil {
+				return err
+			}
+			return checkWithdrawal(ctx, tx, e)
 		}
 		old, err := queryEntries(ctx, tx, "id=? AND (private=0 OR user_id=?)", id, u.ID)
 		if err != nil {
@@ -337,9 +343,15 @@ func (s *Server) handleSaveEntry(w http.ResponseWriter, r *http.Request) (any, e
 			return forbidden(notYours)
 		}
 		e.ID, e.ContractID = id, old[0].ContractID
-		_, err = tx.ExecContext(ctx, "UPDATE entries SET kind=?, date=?, amount=?, title=?, note=?, category_id=?, user_id=?, private=? WHERE id=?",
-			e.Kind, e.Date, e.Amount, e.Title, e.Note, e.CategoryID, e.UserID, e.Private, id)
-		return err
+		if e.ContractID != nil && e.PotID != nil {
+			return bad("Zahlungen aus Verträgen können nicht in einen Topf")
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE entries SET kind=?, date=?, amount=?, title=?, note=?, category_id=?, user_id=?, private=?, pot_id=? WHERE id=?",
+			e.Kind, e.Date, e.Amount, e.Title, e.Note, e.CategoryID, e.UserID, e.Private, e.PotID, id)
+		if err != nil {
+			return err
+		}
+		return checkWithdrawal(ctx, tx, e)
 	})
 	return e, err
 }
@@ -372,7 +384,7 @@ func (s *Server) handleCopyIncome(_ http.ResponseWriter, r *http.Request) (any, 
 		for _, e := range have {
 			seen[key{e.Title, e.UserID}] = true
 		}
-		old, err := queryEntries(ctx, tx, where+" AND contract_id IS NULL ORDER BY date, id", prev.Format(dayFmt), monthEnd(prev).Format(dayFmt), u.ID)
+		old, err := queryEntries(ctx, tx, where+" AND contract_id IS NULL AND pot_id IS NULL ORDER BY date, id", prev.Format(dayFmt), monthEnd(prev).Format(dayFmt), u.ID)
 		if err != nil {
 			return err
 		}
@@ -585,6 +597,9 @@ func (s *Server) handleSaveContract(w http.ResponseWriter, r *http.Request) (any
 			}
 			if len(src) == 0 {
 				return errNotFound
+			}
+			if src[0].PotID != nil {
+				return bad("Einzahlungen in einen Topf können kein Vertrag sein")
 			}
 			d, _ := parseDay(src[0].Date)
 			booked = max(booked, monthEnd(d).Format(dayFmt)) // that month is already paid
