@@ -358,8 +358,6 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
   .split-even { grid-template-columns: 1.4fr 1fr; }
   .split .panel.balance { margin-bottom: 0; }
   .split-even summary { margin-top: 0; }
-  .sticky-col { position: sticky; top: min(28px, calc(100dvh - var(--height, 0px) - 28px)); align-self: start; display: grid; gap: 20px; }
-  .sticky-col > * { min-width: 0; }
 
   /* Pots as cards next to each other */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; background: none; border-radius: 0; overflow: visible; }
@@ -368,12 +366,49 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -3px; border-rad
   .cards .row { height: 100%; padding: 18px; }
 
   .page-settings { grid-template-columns: 320px minmax(0, 760px); }
+}
+/* The page fills the window: head and summary stay, only lists scroll. Same condition as useFitsWindow. */
+@media (min-width: 1160px) and (min-height: 640px) {
+  .page { height: 100dvh; padding-block: clamp(14px, 3dvh, 28px) 0; --end: clamp(14px, 3dvh, 28px); }
+  .page:not(.page-settings) { display: flex; flex-direction: column; }
+  .page-head { flex: none; }
+  .month-cols, .split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .page > .scroll { flex: 1; }
+  /* The scrollbar sits in the gap next to the list and always takes the same room. */
+  .scroll, .side, .settings-nav, .settings-body { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-right: -14px; padding-bottom: var(--end); }
+  .scroll::-webkit-scrollbar, .side::-webkit-scrollbar, .settings-nav::-webkit-scrollbar, .settings-body::-webkit-scrollbar { width: 14px; }
+  .scroll::-webkit-scrollbar-thumb, .side::-webkit-scrollbar-thumb, .settings-nav::-webkit-scrollbar-thumb, .settings-body::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 7px; background: var(--field-line) content-box; }
+  .side { display: flex; flex-direction: column; gap: 20px; }
+  .side > * { flex: none; }
+  .entries { display: flex; flex-direction: column; min-height: 0; }
+  .list-head, .filter-chip { flex: none; align-self: start; }
+  .list-head { align-self: stretch; }
+  .entries .scroll { flex: 1; }
 
-  .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
-  .overview .panel { padding: 18px 10px 8px; }
-  .overview header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 14px 4px; }
-  .overview .rows { margin: 0; border-radius: 0; }
-  .overview .pot-line { flex-wrap: wrap; gap: 0 12px; }
+  .side > .flow-panel { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .sankey-box { flex: 1; display: flex; flex-direction: column; }
+  .sankey { flex: 1; }
+  .sankey svg { position: absolute; }
+
+  .page-settings { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .settings-body .page-head { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scroll, .side, .settings-nav, .settings-body { scrollbar-width: thin; }
+}
+
+@media (min-width: 1160px) and (min-height: 780px) {
+  .overview { display: block; container-type: inline-size; padding: 8px 10px 8px 24px; }
+  .overview-row { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; }
+  .overview header { padding-right: 14px; font-size: 0.875rem; }
+  .overview .row { border-radius: 12px; }
+}
+@container (max-width: 720px) {
+  .overview-row { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+  .overview-row > :nth-child(4) { display: none; }
+}
+@container (max-width: 560px) {
+  .overview .row-title { white-space: normal; hyphens: auto; }
 }
 @media (min-width: 1500px) {
   .split:not(.split-even) { grid-template-columns: 440px minmax(0, 1fr); }

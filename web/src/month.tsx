@@ -8,7 +8,7 @@ import { dayLong, localToday, money, monthName, monthShort, shiftMonth } from '.
 import { CategoryIcon } from './icons'
 import { Overview } from './overview'
 import { groupKey, Sankey, type GroupBy } from './sankey'
-import { Empty, LoadError, Menu, Picker, Segmented, StickyColumn, useReport, useToast } from './ui'
+import { Empty, LoadError, Menu, Picker, Segmented, useReport, useToast } from './ui'
 
 const thisMonth = () => localToday().slice(0, 7)
 export const useViewedMonth = () => {
@@ -129,8 +129,8 @@ export function MonthPage() {
         <div className="loading" aria-busy="true" />
       ) : (
         <div className="month-cols">
-          <StickyColumn>
-          <section className="panel">
+          <div className="side">
+          <section className="panel flow-panel">
             <div className="balance">
               <span className="balance-label">{planned ? 'Voraussichtlich ' : ''}{income >= expense ? 'übrig' : 'im Minus'}</span>
               <strong className={income < expense ? 'negative' : ''}>{money(income - expense)}</strong>
@@ -158,7 +158,7 @@ export function MonthPage() {
             )}
           </section>
           <Overview />
-          </StickyColumn>
+          </div>
 
           <section className="entries">
             <div className="list-head">
@@ -170,7 +170,10 @@ export function MonthPage() {
                 Nur {filter.name} <X size={14} aria-label="Filter entfernen" />
               </button>
             )}
-            <EntryList entries={entries.filter((e) => e.kind === kind && (!filter || groupKey(e, by) === filter.key))} sort={sort} kind={kind} />
+            {/* A new list starts at its top again */}
+            <div className="scroll" key={`${month} ${kind} ${sort} ${filter?.key}`}>
+              <EntryList entries={entries.filter((e) => e.kind === kind && (!filter || groupKey(e, by) === filter.key))} sort={sort} kind={kind} />
+            </div>
           </section>
         </div>
       )}

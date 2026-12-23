@@ -5,7 +5,7 @@ import { useApp } from './context'
 import { centsToInput, dayFull, dayShort, daysUntil, localToday, money, monthName, parseMoney } from './format'
 import { CategoryField, MoneyField, useSave } from './forms'
 import { CategoryIcon } from './icons'
-import { Confirm, Empty, Field, LoadError, Menu, Sheet, StickyColumn, Switch, TextField, useReport, useToast } from './ui'
+import { Confirm, Empty, Field, LoadError, Menu, Sheet, Switch, TextField, useReport, useToast } from './ui'
 
 const missing = (p: Pot) => Math.max(0, p.target - p.saved)
 
@@ -42,7 +42,7 @@ function Progress({ pot }: { pot: Pot }) {
   )
 }
 
-export function PotRow({ pot: p }: { pot: Pot }) {
+function PotRow({ pot: p }: { pot: Pot }) {
   const app = useApp()
   const [text, warn] = hint(p)
   return (
@@ -74,17 +74,17 @@ export function PotsPage() {
     <div className="page page-narrow">
       <header className="page-head"><h1>Töpfe</h1></header>
       {q.isPending ? <div className="loading" aria-busy="true" /> : (
-        <div className={rate > 0 ? 'split' : undefined}>
+        <div className={rate > 0 ? 'split' : 'scroll'}>
           {rate > 0 && (
-            <StickyColumn>
+            <div className="side">
             <div className="panel balance">
               <span className="balance-label">Zurücklegen im Monat</span>
               <strong>{money(rate, true)}</strong>
               <span className="balance-sub">damit alle Töpfe rechtzeitig voll sind</span>
             </div>
-            </StickyColumn>
+            </div>
           )}
-          <div>
+          <div className={rate > 0 ? 'scroll' : undefined}>
           {open.length ? list(open) : (
             <Empty title={done.length ? 'Kein offener Topf' : 'Noch keine Töpfe'}>
               Spare auf ein Ziel hin, zum Beispiel eine Klassenfahrt oder den Urlaub. Du siehst, was noch fehlt und wie viel du im Monat zurücklegen solltest.

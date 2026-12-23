@@ -1,6 +1,6 @@
 import { Check, ChevronDown, X } from 'lucide-react'
 import { Dialog, DropdownMenu } from 'radix-ui'
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useId, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react'
 
 // ---- toast ----
 
@@ -113,20 +113,13 @@ export function Confirm({ title, text, action, danger, onConfirm, onClose }: {
   )
 }
 
-/**
- * A column that stays in view while the one next to it scrolls. If it is taller
- * than the window, it scrolls along until its end is visible and stays there.
- */
-export function StickyColumn({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = ref.current!
-    const ro = new ResizeObserver(() => el.style.setProperty('--height', `${el.offsetHeight}px`))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return <div className="sticky-col" ref={ref}>{children}</div>
+// Same condition as in styles.css: the page fills the window and only its lists scroll.
+const fitQuery = matchMedia('(min-width: 1160px) and (min-height: 640px)')
+const onFitChange = (run: () => void) => {
+  fitQuery.addEventListener('change', run)
+  return () => fitQuery.removeEventListener('change', run)
 }
+export const useFitsWindow = () => useSyncExternalStore(onFitChange, () => fitQuery.matches)
 
 // ---- menus ----
 

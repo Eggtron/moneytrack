@@ -4,7 +4,7 @@ import { api, useAction, useContracts, useTodos, type Contract, type Todo } from
 import { useApp } from './context'
 import { dayFull, dayShort, daysUntil, localToday, money, per, relativeDay } from './format'
 import { CategoryIcon } from './icons'
-import { Confirm, Empty, LoadError, Menu, Picker, Sheet, StickyColumn, useReport } from './ui'
+import { Confirm, Empty, LoadError, Menu, Picker, Sheet, useReport } from './ui'
 
 const monthly = (c: Contract) => c.amount / c.interval_months
 const ended = (c: Contract) => !!c.end_date && daysUntil(c.end_date) < 0
@@ -111,7 +111,7 @@ export function ContractsPage() {
         </Empty>
       ) : (
         <div className="split">
-          <StickyColumn>
+          <div className="side">
           <section className="panel balance">
             <span className="balance-label">Feste Kosten im Monat</span>
             <strong>{money(cost)}</strong>
@@ -120,8 +120,8 @@ export function ContractsPage() {
             </span>
             {byCategory.length > 0 && <Shares slices={byCategory} total={cost} selected={chosen?.id ?? null} onSelect={setFilter} />}
           </section>
-          </StickyColumn>
-          <div>
+          </div>
+          <div className="scroll" key={`${sort} ${filter}`}>
           {chosen && (
             <button type="button" className="filter-chip" onClick={() => setFilter(null)}>
               Nur {chosen.name} <X size={14} aria-label="Filter entfernen" />

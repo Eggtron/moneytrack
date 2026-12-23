@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Entry } from './api'
 import { useApp } from './context'
 import { money } from './format'
+import { useFitsWindow } from './ui'
 
 type Tone = 'income' | 'fixed' | 'variable' | 'neutral'
 interface Node { id: string; name: string; side: 'left' | 'mid' | 'right'; filter?: string }
@@ -63,11 +64,12 @@ export function Sankey({ entries, by, selected, onSelect }: {
 }) {
   const { categories, personName } = useApp()
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [{ width, room }, setSize] = useState({ width: 0, room: 0 })
+  const fits = useFitsWindow()
   const [tip, setTip] = useState<{ x: number; y: number; title: string; value: string } | null>(null)
 
   useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
+    const ro = new ResizeObserver(([e]) => setSize({ width: Math.floor(e.contentRect.width), room: Math.floor(e.contentRect.height) }))
     ro.observe(box.current!)
     return () => ro.disconnect()
   }, [])
@@ -82,8 +84,9 @@ export function Sankey({ entries, by, selected, onSelect }: {
 
   const GAP = 30 // room for a two-line label per node
   const rows = Math.max(...(['left', 'right'] as const).map((s) => flow.nodes.filter((n) => n.side === s).length))
-  // Large screens have the room for thicker, easier to compare flows.
-  const height = Math.max(240, rows * GAP + 150, width > 600 ? Math.min(width * 0.6, 520) : 0)
+  // On large screens the chart takes the height that is left, so the page need not scroll.
+  const least = Math.max(200, rows * GAP + 46)
+  const height = fits ? Math.max(least, room) : Math.max(240, rows * GAP + 150)
 
   const graph = useMemo(() => {
     if (!width) return null
@@ -115,8 +118,8 @@ export function Sankey({ entries, by, selected, onSelect }: {
   })
 
   return (
-    <div>
-      <div className="sankey" ref={box} style={{ height }}>
+    <div className="sankey-box">
+      <div className="sankey" ref={box} style={fits ? { minHeight: least } : { height }}>
         {graph && (
           <svg width={width} height={height} role="group" aria-label={`Geldfluss: ${money(flow.sumIn)} Eingänge, ${money(flow.sumOut)} Ausgänge`}>
             <g fill="none">
