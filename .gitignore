@@ -1,0 +1,9 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/moneytrack
+/data/
+/release/
+*.db
+*.db-*
+.DS_Store

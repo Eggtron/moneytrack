@@ -1,0 +1,18 @@
+services:
+  moneytrack:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - moneytrack-data:/data
+    environment:
+      # Tells Coolify which port to route the domain to.
+      - SERVICE_FQDN_MONEYTRACK_8080
+      - TZ=${TZ:-Europe/Berlin}
+      # Optional: creates the first account, so that nobody else can claim it.
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+
+volumes:
+  moneytrack-data:
